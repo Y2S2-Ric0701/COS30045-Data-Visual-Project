@@ -78,6 +78,40 @@ so every chart can follow the site's filter bar.
 
 ---
 
+## Chart nodes: one per website figure
+
+Below the CSV rows, each box has "Fig" rows that redraw the website's figures inside KNIME, so each chart
+can be opened (right-click → open view) and checked against the site. They branch off the same Sorter that
+feeds the CSV Writer, so they use exactly the data the site reads, and they never change the CSV files.
+Each chart node's view title is the figure's title on the site.
+
+| Fig | KNIME chart | Calculation before the chart | Years |
+|---|---|---|---|
+| 1.1 | Bar Chart (horizontal, ranked) | GroupBy road_user → Sorter | 2011–2021 |
+| 1.2 | Bar Chart (horizontal, stacked) | Pivot by sex → men % = Male ÷ (Male + Female) → women % → Sorter | 2011–2021 |
+| 1.3 | Bar Chart (horizontal, youngest first) | GroupBy age_group → drop Missing and 75+ → patients ÷ years in the age group | 2011–2021 |
+| 2.1 | Stacked Area Chart | Pivot (year × road_user) → year as text (the area chart needs a text or date x-axis) | 2011–2021 |
+| 2.2 | Line Plot | same Pivot | 2011–2021 |
+| 2.3 | Bar Chart (ranked) | keep 2011 and 2021 → Pivot by year → (2021 − 2011) ÷ 2011 → Sorter | 2011 → 2021 |
+| 3.1 | Bar Chart (one bar per state) | one label for all years → sum of each state column | 2011–2021 |
+| 3.2 | Bar Chart | ≤ 2019 → GroupBy remoteness → drop Missing → deaths ÷ cases × 1,000 | 2011–2019 |
+| 3.3 | Line Plot | states table as it is | 2011–2021 |
+| 4.1 | Bar Chart (ranked) | GroupBy counterparty → share of all cases | 2011–2021 |
+| 4.2 | Heatmap | GroupBy road_user × counterparty, joined to each road user's total → share of row | 2011–2021 |
+| 4.3 | Bar Chart (ranked) | ≤ 2019 → GroupBy counterparty → deaths per 1,000 cases | 2011–2019 |
+| 5.1 | Bar Chart (ranked) | ≤ 2019 → GroupBy road_user → deaths per 1,000 cases | 2011–2019 |
+| 5.2 | Bar Chart (ranked) | same GroupBy → bed days ÷ cases | 2011–2019 |
+| 5.3 | Bar Chart (two bars per road user) | same GroupBy → % of all cases, % of all deaths | 2011–2019 |
+
+The charts show the site's default view: all road users and all years (death figures to 2019). The site's
+filter bar can narrow them further; KNIME cannot. Figure 3.1 is a map on the site, and KNIME has no map
+chart, so it uses the site's bar view instead.
+
+**Math Formula quirk:** in this node's settings, `append_column = false` is what *adds* a new column (named
+by `replaced_column`); `true` would replace an existing column. The Fig rows rely on `false`.
+
+---
+
 ## Opening it in the KNIME app
 
 The file paths in the workflow are **relative to the KNIME workspace** and start with
@@ -130,8 +164,9 @@ Totals to expect:
 
 ## The team's original workflow
 
-`analysis/data_visual_project.knwf` (by Jessica and Aaron) is **unchanged**. It writes the older `rq*.csv`
-files, which the site no longer reads; they are kept in `analysis/old-csv/`.
+`analysis/data_visual_project.knwf` (by Jessica and Aaron) has been **removed** to avoid confusion; it is
+still in the git history if anyone needs it. It wrote the older `rq*.csv` files, which the site no longer
+reads; they are kept in `analysis/old-csv/`.
 
 | | Original workflow | New workflow |
 |---|---|---|
