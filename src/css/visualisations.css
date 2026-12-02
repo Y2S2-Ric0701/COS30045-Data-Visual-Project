@@ -335,7 +335,10 @@
 .vis-chart .compact-key-item:focus-visible rect:first-child { stroke: var(--focus, #1F6FEB); stroke-width: 2; rx: 4; }
 .vis-chart .empty-msg { font-size: 16px; font-weight: 600; fill: var(--c-ink-2); }
 .vis-chart .ref-label { font-size: 12.5px; font-weight: 600; fill: var(--c-ink); }
-.vis-chart .year-band-label { font-size: 12px; font-weight: 600; fill: var(--link); }
+.vis-chart .year-band-label {
+  font-size: 12px; font-weight: 600; fill: var(--link);
+  paint-order: stroke fill; stroke: var(--c-surface); stroke-width: 4px; stroke-linejoin: round;   /* halo: lines behind the year stay out of the digits */
+}
 .vis-chart .total-label {
   font-size: 14px; font-weight: 700; fill: var(--c-ink);
   paint-order: stroke fill; stroke: var(--c-surface); stroke-width: 4px; stroke-linejoin: round;

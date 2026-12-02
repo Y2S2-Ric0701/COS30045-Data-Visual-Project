@@ -167,11 +167,6 @@ function renderFooter() {
           <span class="meta-dot">&bull;</span>
           <span>Swinburne University of Technology Sarawak Campus</span>
         </div>
-        <div class="footer-deployment-link">
-          <a href="https://data-vis-project-2026-s2-group-9.vercel.app" target="_blank" rel="noopener noreferrer">
-            Live on Vercel &nearr;
-          </a>
-        </div>
       </div>
     </div>
   </footer>`;
