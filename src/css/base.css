@@ -1035,25 +1035,16 @@ button.legend-chip.active .legend-chip-dot {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 8px;
+  flex: 1;
+  justify-content: space-between;   /* spread across the full width: © on the left, campus on the right */
+}
+
+.footer-meta .meta-dot {
+  display: none;                    /* the space between items separates them on wide screens */
 }
 
 .meta-dot {
   opacity: 0.4;
-}
-
-.footer-deployment-link a {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 980px;
-  background: var(--apple-blue-subtle);
-  color: var(--apple-blue);
-  font-weight: 500;
-  text-decoration: none;
-  transition: background 0.2s ease;
-}
-
-.footer-deployment-link a:hover {
-  background: rgba(0, 113, 227, 0.16);
 }
 
 @media (max-width: 860px) {
@@ -1063,6 +1054,12 @@ button.legend-chip.active .legend-chip-dot {
   .footer-bottom {
     flex-direction: column;
     align-items: flex-start;
+  }
+  .footer-meta {
+    justify-content: flex-start;    /* phones: the line wraps, so keep it together with dots */
+  }
+  .footer-meta .meta-dot {
+    display: inline;
   }
 }
 

@@ -79,7 +79,8 @@
     g.append('text').attr('class', 'year-band-label')
       .attr('x', (Math.max(0, left) + Math.min(vis.innerWidth, right)) / 2).attr('y', vis.innerHeight - 8)
       .attr('text-anchor', 'middle')
-      .text(band[0] === band[1] ? `${band[0]}` : `${band[0]}–${band[1]} selected`);
+      .text(band[0] === band[1] ? `${band[0]}` : `${band[0]}–${band[1]} selected`)
+      .call(keepInside, 0, vis.innerWidth);   // first/last years: don't run off the chart
   }
 
   /** Spread end-of-line labels apart so they never overlap */
@@ -200,16 +201,70 @@
     return most;
   }
 
-  /** Phones: keep the first and last x-axis tick labels inside the chart's edges */
+  /** Centred "nothing to show" message, wrapped onto more lines on a narrow chart */
+  function drawEmptyMsg(vis, text, y) {
+    const lineH = 20;
+    const el = vis.svg.append('text').attr('class', 'empty-msg')
+      .attr('x', vis.config.width / 2).attr('y', y).attr('text-anchor', 'middle').text(text);
+    const lines = wrapText(el, vis.config.width - 32, lineH);
+    el.attr('y', y - ((lines - 1) * lineH) / 2);   // keep the block centred
+  }
+
+  /** Slide labels sideways so they stay between lo and hi (same units as the label) */
+  function keepInside(sel, lo, hi) {
+    const fit = () => sel.each(function () {
+      const b = this.getBBox();   // own box, without the transform we add
+      let dx = 0;
+      if (b.x + b.width > hi) dx = hi - (b.x + b.width);
+      if (b.x + dx < lo) dx = lo - b.x;
+      this.__dx = dx;
+      d3.select(this).attr('transform', dx ? `translate(${dx},0)` : null);
+    });
+    fit();
+    // The web font is wider than the fallback: measure again once it has loaded
+    if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(fit);
+  }
+
+  /** Phones: keep the first and last x-axis tick labels inside the chart's edges.
+   *  Pinning an edge label pulls it inwards, so it can land on its neighbour
+   *  ("+40%+60%"): any label in between that would touch another is hidden.
+   *  The edge labels always stay, so the full range is still shown. */
   function pinEdgeTicks(axisG, innerW, roomL, roomR) {
+    fitEdgeTicks(axisG, innerW, roomL, roomR);
+    // Widths measured before the web font loads are too small: measure again once it has
+    if (document.fonts && document.fonts.status !== 'loaded') {
+      document.fonts.ready.then(() => fitEdgeTicks(axisG, innerW, roomL, roomR));
+    }
+  }
+
+  function fitEdgeTicks(axisG, innerW, roomL, roomR) {
+    const boxes = [];
     axisG.selectAll('.tick').each(function () {
       const m = /translate\(([-\d.]+)/.exec(this.getAttribute('transform') || '');
       const tx = m ? +m[1] : 0;
       const t = d3.select(this).select('text');
       if (!t.node()) return;
-      const half = t.node().getComputedTextLength() / 2;
-      t.attr('text-anchor', tx - half < -roomL ? 'start' : tx + half > innerW + roomR ? 'end' : 'middle');
+      t.style('display', null);   // show it again first: a hidden label measures 0px wide
+      const w = t.node().getComputedTextLength();
+      const anchor = tx - w / 2 < -roomL ? 'start' : tx + w / 2 > innerW + roomR ? 'end' : 'middle';
+      t.attr('text-anchor', anchor);
+      const x0 = anchor === 'start' ? tx : anchor === 'end' ? tx - w : tx - w / 2;
+      boxes.push({ t, x0, x1: x0 + w });
     });
+    hideCrowdedTicks(boxes, 6);
+  }
+
+  /** Hide middle tick labels closer than `gap` px to the one before or to the last one */
+  function hideCrowdedTicks(boxes, gap) {
+    if (boxes.length < 3) return;
+    boxes.sort((a, b) => a.x0 - b.x0);
+    const last = boxes[boxes.length - 1];
+    let prev = boxes[0];
+    for (let i = 1; i < boxes.length - 1; i++) {
+      const b = boxes[i];
+      if (b.x0 < prev.x1 + gap || b.x1 > last.x0 - gap) b.t.style('display', 'none');
+      else prev = b;
+    }
   }
 
   /** Text layer drawn above the zero and reference lines, so a line never
@@ -292,8 +347,8 @@
       vis.svg.selectAll('.empty-msg').remove();
       if (!valid.length) {
         [vis.plotG, vis.gridG, vis.xAxisG, vis.yAxisG, vis.annotationsG].forEach(g => g.selectAll('*').remove());
-        vis.svg.append('text').attr('class', 'empty-msg')
-          .attr('x', c.width / 2).attr('y', c.height / 2).attr('text-anchor', 'middle').text(c.emptyText);
+        if (vis.labelG) vis.labelG.selectAll('*').remove();   // old names and values, or they float over the message
+        drawEmptyMsg(vis, c.emptyText, c.height / 2);
         return;
       }
 
@@ -613,7 +668,21 @@
           } else {
             el.text(compact ? p.text.replace(/ in (\d{4})/, ' ($1)').replace(') (', ', ') : p.text);
           }
-        });
+        })
+        .call(keepInside, -c.margin.left + 4, vis.innerWidth + c.margin.right - 4);
+      // Two years side by side on a phone: lift the first label above the second
+      const [l0, l1] = vis.annotationsG.selectAll('.total-label').nodes();
+      if (l0 && l1) {
+        const b0 = l0.getBBox();
+        const b1 = l1.getBBox();
+        const x0 = b0.x + (l0.__dx || 0);
+        const x1 = b1.x + (l1.__dx || 0);
+        const overlapX = x0 < x1 + b1.width && x1 < x0 + b0.width;
+        const lift = b0.y + b0.height - (b1.y - 2);
+        if (overlapX && lift > 0 && b0.y < b1.y + b1.height) {
+          d3.select(l0).attr('y', +d3.select(l0).attr('y') - lift);
+        }
+      }
 
       // Name each layer at the right edge when it is thick enough to hold a label
       const lastRow = compact ? [] : series.map(s => {
@@ -812,11 +881,33 @@
         .style('stroke', 'var(--c-ink-3)').attr('stroke-dasharray', '3 3');
       const dot = focus.append('circle').attr('r', 6).style('stroke', 'var(--c-surface)').attr('stroke-width', 2);
       let hoverKey = null;
+      let touchTap = false, keyBeforeTap = null;   // phones: first tap reads, a second tap on the same line selects it
+      const hideTip = () => {
+        hoverKey = null;
+        vis.emitHover(null);
+        paint(c.highlight);
+        focus.style('display', 'none');
+        vis.tooltip.classed('visible', false);
+      };
+
+      // A tap sends pointerdown but no pointermove, so listen to both. A finger
+      // also "leaves" as soon as it lifts, so after a tap the values stay up
+      // until the reader taps somewhere outside this chart.
+      const tipName = `pointerdown.trendtip-${String(vis.parentElement).replace(/\W/g, '')}`;
+      d3.select(document).on(tipName, event => {
+        if (hoverKey && !vis.svg.node().contains(event.target)) hideTip();
+      });
 
       vis.plotG.selectAll('.trend-overlay').data([0]).join('rect').attr('class', 'trend-overlay')
         .attr('width', vis.innerWidth).attr('height', vis.innerHeight).attr('fill', 'transparent')
         .style('cursor', c.onClick ? 'pointer' : 'crosshair')
-        .on('pointermove', function (event) {
+        .on('pointermove pointerdown', function (event) {
+          if (event.type === 'pointerdown') {
+            touchTap = event.pointerType === 'touch';
+            // Other code may have hidden the shared tooltip since: only count
+            // this as a second tap if the values are still on screen
+            keyBeforeTap = vis.tooltip.classed('visible') ? hoverKey : null;
+          }
           const [mx, my] = d3.pointer(event, this);
           const yr = Math.max(first, Math.min(last, Math.round(x.invert(mx))));
           const row = data.find(d => d.year === yr);
@@ -829,17 +920,18 @@
           dot.attr('cx', x(yr)).attr('cy', y(row[near.key])).attr('fill', near.color);
           const list = [...c.series].sort((a, b) => row[b.key] - row[a.key]).map(s =>
             [`<span class="tip-swatch" style="background:${s.color}"></span>${s.label}`, fmtComma(row[s.key]), s.key === near.key]);
-          vis.tooltip.classed('visible', true).html(tipHtml(`${yr}${c.onClick ? ' · click to select a line' : ''}`, list));
+          const how = event.pointerType === 'touch' ? ' · tap again to follow this line' : ' · click to select a line';
+          vis.tooltip.classed('visible', true).html(tipHtml(`${yr}${c.onClick ? how : ''}`, list));
           placeTip(vis.tooltip, event);
         })
-        .on('pointerleave', () => {
-          hoverKey = null;
-          vis.emitHover(null);
-          paint(c.highlight);
-          focus.style('display', 'none');
-          vis.tooltip.classed('visible', false);
-        })
-        .on('click', () => { if (c.onClick && hoverKey) c.onClick(hoverKey); });
+        .on('pointerleave', event => { if (event.pointerType !== 'touch') hideTip(); })
+        .on('click', () => {
+          if (!c.onClick || !hoverKey) return;
+          if (touchTap && keyBeforeTap !== hoverKey) return;   // first tap on this line: just show its values
+          const key = hoverKey;
+          hideTip();          // the chart redraws for the new choice; don't leave old values up
+          c.onClick(key);
+        });
 
       // (The rose-most / fell-most call-outs are tags on the end labels
       // above, outside the plot, so nothing crosses a line.)
@@ -911,8 +1003,7 @@
       vis.svg.selectAll('.empty-msg').remove();
       if (!rows.length) {
         [vis.plotG, vis.gridG, vis.xAxisG, vis.yAxisG, vis.annotationsG, vis.legendG].forEach(g => g.selectAll('*').remove());
-        vis.svg.append('text').attr('class', 'empty-msg').attr('x', c.width / 2).attr('y', 120)
-          .attr('text-anchor', 'middle').text('No death records for these years');
+        drawEmptyMsg(vis, 'No death records for these years', 120);
         return;
       }
 

@@ -42,6 +42,7 @@
       watchWheel();
       watchTouch();
       watchResize();
+      watchCardClip();
     })
     .catch(err => console.error('Error loading the scrollytelling data:', err));
 
@@ -113,6 +114,11 @@
     const g = svg.append('g').attr('transform', `translate(${m.left},${m.top})`);
     const fig = section.querySelector('.scrolly-graphic');
     if (fig) section.style.setProperty('--scrolly-h', `${Math.ceil(fig.getBoundingClientRect().height)}px`);   // svg is already in place
+    // Phones: the question cards' average and tallest heights, so the CSS can
+    // spread chart and card evenly down the screen
+    const cardHs = steps.map(el => el.offsetHeight);
+    section.style.setProperty('--scrolly-card-avg', `${Math.ceil(d3.mean(cardHs))}px`);
+    section.style.setProperty('--scrolly-card-max', `${Math.ceil(d3.max(cardHs))}px`);
     svg.node().__layout = { m, rowH, compact, g, innerW: drawnWidth - m.left - m.right, innerH: USERS.length * rowH };
     g.append('g').attr('class', 'scrolly-axis');
     g.append('g').attr('class', 'scrolly-rows');
@@ -239,8 +245,33 @@
     return `-${mid - 1}px 0px -${Math.max(0, window.innerHeight - mid - 1)}px 0px`;
   }
 
-  /** How far each step's middle is from where it rests (px, + = below) */
-  const offsets = () => steps.map(el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2 - midY(); });
+  /**
+   * The places the page stops at inside the story, as distances from where
+   * the page is now (px, + = further down). Normally one stop per question:
+   * its card's middle at midY(). On a short phone a card can be taller than
+   * the space below the pinned chart. That card gets two stops: first its
+   * top just under the chart, then its bottom just above the screen's edge.
+   * The wheel and touch code step through this list one stop at a time.
+   */
+  const GAP = 12;
+  function offsets() {
+    const mid = midY();
+    // where the chart's bottom edge sits once pinned (also before it pins)
+    const chartBottom = narrowMQ.matches && graphicEl
+      ? (parseFloat(getComputedStyle(graphicEl).top) || 0) + graphicEl.offsetHeight : null;
+    const list = [];
+    steps.forEach(el => {
+      const r = el.getBoundingClientRect();
+      // (a card that fits with a few px to spare stays one centred stop)
+      if (chartBottom != null && r.height + 4 > window.innerHeight - chartBottom) {
+        list.push(r.top - (chartBottom + GAP));                 // top of the card under the chart
+        list.push(r.bottom - (window.innerHeight - GAP));       // then the rest of it
+      } else {
+        list.push(r.top + r.height / 2 - mid);
+      }
+    });
+    return list;
+  }
   const nearest = off => off.reduce((best, o, i) => (Math.abs(o) < Math.abs(off[best]) ? i : best), 0);
   let busyUntil = 0;
   function glideTo(i) {
@@ -393,6 +424,28 @@
         if (Math.abs(o[cur]) > 4) glideTo(cur);
       }, 140);
     }, { passive: true });
+  }
+
+  /**
+   * Phones: the question cards slide up under the pinned chart. Whatever part
+   * of a card has risen above the chart's top edge is cut off, so nothing shows
+   * in the gap between the nav and the chart. The gap stays see-through, so the
+   * page background (a gradient in dark mode) shows as it does everywhere else.
+   */
+  function watchCardClip() {
+    let queued = false;
+    const clip = () => {
+      queued = false;
+      const chartTop = narrowMQ.matches && graphicEl ? graphicEl.getBoundingClientRect().top : null;
+      steps.forEach(el => {
+        const cut = chartTop == null ? 0 : chartTop - el.getBoundingClientRect().top;
+        el.style.clipPath = cut > 0 ? `inset(${Math.ceil(cut)}px 0 0 0)` : '';
+      });
+    };
+    const queue = () => { if (!queued) { queued = true; requestAnimationFrame(clip); } };
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    clip();
   }
 
   function watchResize() {
