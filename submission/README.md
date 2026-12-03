@@ -5,6 +5,10 @@ Files for the COS30045 "Data Visualisation Project Design Book and Website" subm
 | File | What it is |
 |---|---|
 | `Data Vis Project (2026 S2)_Group 9_Road Crash Data Processing.knwf` | The KNIME data-processing workflow, **exported with data**. |
+| `Data Vis Project (2026 S2)_Group 9_Website Code.zip` | The whole project as submitted: website (`src/`), KNIME workflow and datasets (`analysis/`), docs and report assets (`doc/`). A snapshot of this repo without this `submission/` folder. |
+
+The zip is a snapshot: if the repo changes after it was made, rebuild it with
+`git archive --format=zip --prefix=COS30045-Data-Visual-Project/ -o "submission/Data Vis Project (2026 S2)_Group 9_Website Code.zip" HEAD -- . ':(exclude)submission'`.
 
 ## The KNIME workflow
 
